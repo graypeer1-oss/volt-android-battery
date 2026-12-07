@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -232,29 +233,51 @@ private fun WidgetPreviewCard(
                 }
             }
 
-            val wallpaperBg = if (preferences.surfaceStyle == SurfaceStyle.TRANSPARENT) {
-                MaterialTheme.colorScheme.surfaceVariant
-            } else {
-                MaterialTheme.colorScheme.background
-            }
-
-            Box(
-                modifier = Modifier
+            val previewStageModifier = if (preferences.surfaceStyle == SurfaceStyle.TRANSPARENT) {
+                Modifier
                     .fillMaxWidth()
                     .height(180.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(wallpaperBg),
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                            )
+                        )
+                    )
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.background)
+            }
+
+            Box(
+                modifier = previewStageModifier,
                 contentAlignment = Alignment.Center
             ) {
-                val widgetContainerModifier = when (previewSize) {
+                val baseSizeModifier = when (previewSize) {
                     PreviewSize.SIZE_1X1 -> Modifier.size(96.dp)
                     PreviewSize.SIZE_2X2 -> Modifier.size(156.dp)
                     PreviewSize.SIZE_3X1 -> Modifier
                         .width(248.dp)
                         .height(88.dp)
                 }.clip(RoundedCornerShape(24.dp))
-                    .background(surfaceColor)
-                    .padding(12.dp)
+
+                val widgetContainerModifier = when (preferences.surfaceStyle) {
+                    SurfaceStyle.ADAPTIVE -> baseSizeModifier
+                        .background(surfaceColor)
+                        .padding(12.dp)
+                    SurfaceStyle.TRANSPARENT -> baseSizeModifier
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(24.dp)
+                        )
+                        .padding(12.dp)
+                }
 
                 Box(
                     modifier = widgetContainerModifier,

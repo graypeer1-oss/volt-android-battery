@@ -23,7 +23,10 @@ import kotlinx.coroutines.flow.map
 
 private val Context.voltDataStore: DataStore<Preferences> by preferencesDataStore(name = "volt_preferences")
 
-class VoltPreferencesRepository(private val context: Context) {
+class VoltPreferencesRepository internal constructor(
+    private val dataStore: DataStore<Preferences>
+) {
+    constructor(context: Context) : this(context.applicationContext.voltDataStore)
 
     private object Keys {
         val ACCENT_MODE = stringPreferencesKey("accent_mode")
@@ -39,55 +42,55 @@ class VoltPreferencesRepository(private val context: Context) {
         val IS_REFRESHING = booleanPreferencesKey("is_refreshing")
     }
 
-    val preferencesFlow: Flow<VoltUiPreferences> = context.voltDataStore.data.map { prefs ->
+    val preferencesFlow: Flow<VoltUiPreferences> = dataStore.data.map { prefs ->
         mapPreferences(prefs)
     }
 
-    val snapshotFlow: Flow<BatterySnapshot> = context.voltDataStore.data.map { prefs ->
+    val snapshotFlow: Flow<BatterySnapshot> = dataStore.data.map { prefs ->
         mapSnapshot(prefs)
     }
 
     suspend fun getPreferences(): VoltUiPreferences {
-        return mapPreferences(context.voltDataStore.data.first())
+        return mapPreferences(dataStore.data.first())
     }
 
     suspend fun getSnapshot(): BatterySnapshot {
-        return mapSnapshot(context.voltDataStore.data.first())
+        return mapSnapshot(dataStore.data.first())
     }
 
     suspend fun setAccentMode(mode: AccentMode) {
-        context.voltDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[Keys.ACCENT_MODE] = mode.name
         }
     }
 
     suspend fun setManualColor(color: ManualPaletteColor) {
-        context.voltDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[Keys.MANUAL_COLOR] = color.name
             prefs[Keys.ACCENT_MODE] = AccentMode.MANUAL.name
         }
     }
 
     suspend fun setSurfaceStyle(style: SurfaceStyle) {
-        context.voltDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[Keys.SURFACE_STYLE] = style.name
         }
     }
 
     suspend fun setContrastLevel(level: ContrastLevel) {
-        context.voltDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[Keys.CONTRAST_LEVEL] = level.name
         }
     }
 
     suspend fun setRefreshing(refreshing: Boolean) {
-        context.voltDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[Keys.IS_REFRESHING] = refreshing
         }
     }
 
     suspend fun recordReading(reading: BatteryReading) {
-        context.voltDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[Keys.IS_REFRESHING] = false
             if (reading.isValid && reading.percent != null) {
                 prefs[Keys.LAST_PERCENT] = reading.percent

@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -20,6 +21,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -97,18 +99,6 @@ private fun VoltWidgetContent(
         isDark = isDark
     )
 
-    val containerModifier = if (preferences.surfaceStyle == SurfaceStyle.ADAPTIVE) {
-        GlanceModifier
-            .fillMaxSize()
-            .cornerRadius(24.dp)
-            .background(Color(colors.surfaceArgb))
-            .clickable(actionRunCallback<RefreshWidgetAction>())
-    } else {
-        GlanceModifier
-            .fillMaxSize()
-            .clickable(actionRunCallback<RefreshWidgetAction>())
-    }
-
     val percentText = WidgetCopyFormatter.formatPercent(snapshot.percent)
     val metrics = WidgetLayoutCalculator.calculate(
         widthDp = size.width.value,
@@ -116,37 +106,54 @@ private fun VoltWidgetContent(
         percentText = percentText
     )
 
-    Box(
-        modifier = containerModifier.padding(metrics.containerPaddingDp.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        when (metrics.mode) {
-            WidgetLayoutMode.HORIZONTAL_3X1 -> HorizontalWidgetLayout(
-                snapshot = snapshot,
-                freshness = freshness,
-                metrics = metrics,
-                arcColorArgb = colors.accentArcArgb,
-                trackColorArgb = colors.trackArgb,
-                primaryTextArgb = colors.primaryTextArgb,
-                secondaryTextArgb = colors.secondaryTextArgb
-            )
-            WidgetLayoutMode.COMPACT_1X1 -> CompactWidgetLayout(
-                snapshot = snapshot,
-                freshness = freshness,
-                metrics = metrics,
-                arcColorArgb = colors.accentArcArgb,
-                trackColorArgb = colors.trackArgb,
-                primaryTextArgb = colors.primaryTextArgb
-            )
-            WidgetLayoutMode.STANDARD_SQUARE -> StandardWidgetLayout(
-                snapshot = snapshot,
-                freshness = freshness,
-                metrics = metrics,
-                arcColorArgb = colors.accentArcArgb,
-                trackColorArgb = colors.trackArgb,
-                primaryTextArgb = colors.primaryTextArgb,
-                secondaryTextArgb = colors.secondaryTextArgb
-            )
+    key(preferences.surfaceStyle) {
+        val containerModifier = when (preferences.surfaceStyle) {
+            SurfaceStyle.ADAPTIVE -> GlanceModifier
+                .fillMaxSize()
+                .appWidgetBackground()
+                .cornerRadius(24.dp)
+                .background(Color(colors.surfaceArgb))
+                .clickable(actionRunCallback<RefreshWidgetAction>())
+
+            SurfaceStyle.TRANSPARENT -> GlanceModifier
+                .fillMaxSize()
+                .appWidgetBackground()
+                .background(Color.Transparent)
+                .clickable(actionRunCallback<RefreshWidgetAction>())
+        }
+
+        Box(
+            modifier = containerModifier.padding(metrics.containerPaddingDp.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            when (metrics.mode) {
+                WidgetLayoutMode.HORIZONTAL_3X1 -> HorizontalWidgetLayout(
+                    snapshot = snapshot,
+                    freshness = freshness,
+                    metrics = metrics,
+                    arcColorArgb = colors.accentArcArgb,
+                    trackColorArgb = colors.trackArgb,
+                    primaryTextArgb = colors.primaryTextArgb,
+                    secondaryTextArgb = colors.secondaryTextArgb
+                )
+                WidgetLayoutMode.COMPACT_1X1 -> CompactWidgetLayout(
+                    snapshot = snapshot,
+                    freshness = freshness,
+                    metrics = metrics,
+                    arcColorArgb = colors.accentArcArgb,
+                    trackColorArgb = colors.trackArgb,
+                    primaryTextArgb = colors.primaryTextArgb
+                )
+                WidgetLayoutMode.STANDARD_SQUARE -> StandardWidgetLayout(
+                    snapshot = snapshot,
+                    freshness = freshness,
+                    metrics = metrics,
+                    arcColorArgb = colors.accentArcArgb,
+                    trackColorArgb = colors.trackArgb,
+                    primaryTextArgb = colors.primaryTextArgb,
+                    secondaryTextArgb = colors.secondaryTextArgb
+                )
+            }
         }
     }
 }
