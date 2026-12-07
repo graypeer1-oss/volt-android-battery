@@ -1,0 +1,149 @@
+package com.volt.batterywidget.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.volt.batterywidget.domain.AccentMode
+import com.volt.batterywidget.domain.BatteryChargeStatus
+import com.volt.batterywidget.domain.BatteryReading
+import com.volt.batterywidget.domain.BatterySnapshot
+import com.volt.batterywidget.domain.ContrastLevel
+import com.volt.batterywidget.domain.ManualPaletteColor
+import com.volt.batterywidget.domain.SurfaceStyle
+import com.volt.batterywidget.domain.VoltUiPreferences
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.voltDataStore: DataStore<Preferences> by preferencesDataStore(name = "volt_preferences")
+
+class VoltPreferencesRepository(private val context: Context) {
+
+    private object Keys {
+        val ACCENT_MODE = stringPreferencesKey("accent_mode")
+        val MANUAL_COLOR = stringPreferencesKey("manual_color")
+        val SURFACE_STYLE = stringPreferencesKey("surface_style")
+        val CONTRAST_LEVEL = stringPreferencesKey("contrast_level")
+
+        val LAST_PERCENT = intPreferencesKey("last_percent")
+        val LAST_STATUS = stringPreferencesKey("last_status")
+        val LAST_TIMESTAMP = longPreferencesKey("last_timestamp")
+        val LAST_SOURCE = stringPreferencesKey("last_source")
+        val LAST_REFRESH_FAILED = booleanPreferencesKey("last_refresh_failed")
+        val IS_REFRESHING = booleanPreferencesKey("is_refreshing")
+    }
+
+    val preferencesFlow: Flow<VoltUiPreferences> = context.voltDataStore.data.map { prefs ->
+        mapPreferences(prefs)
+    }
+
+    val snapshotFlow: Flow<BatterySnapshot> = context.voltDataStore.data.map { prefs ->
+        mapSnapshot(prefs)
+    }
+
+    suspend fun getPreferences(): VoltUiPreferences {
+        return mapPreferences(context.voltDataStore.data.first())
+    }
+
+    suspend fun getSnapshot(): BatterySnapshot {
+        return mapSnapshot(context.voltDataStore.data.first())
+    }
+
+    suspend fun setAccentMode(mode: AccentMode) {
+        context.voltDataStore.edit { prefs ->
+            prefs[Keys.ACCENT_MODE] = mode.name
+        }
+    }
+
+    suspend fun setManualColor(color: ManualPaletteColor) {
+        context.voltDataStore.edit { prefs ->
+            prefs[Keys.MANUAL_COLOR] = color.name
+            prefs[Keys.ACCENT_MODE] = AccentMode.MANUAL.name
+        }
+    }
+
+    suspend fun setSurfaceStyle(style: SurfaceStyle) {
+        context.voltDataStore.edit { prefs ->
+            prefs[Keys.SURFACE_STYLE] = style.name
+        }
+    }
+
+    suspend fun setContrastLevel(level: ContrastLevel) {
+        context.voltDataStore.edit { prefs ->
+            prefs[Keys.CONTRAST_LEVEL] = level.name
+        }
+    }
+
+    suspend fun setRefreshing(refreshing: Boolean) {
+        context.voltDataStore.edit { prefs ->
+            prefs[Keys.IS_REFRESHING] = refreshing
+        }
+    }
+
+    suspend fun recordReading(reading: BatteryReading) {
+        context.voltDataStore.edit { prefs ->
+            prefs[Keys.IS_REFRESHING] = false
+            if (reading.isValid && reading.percent != null) {
+                prefs[Keys.LAST_PERCENT] = reading.percent
+                prefs[Keys.LAST_STATUS] = reading.status.name
+                prefs[Keys.LAST_TIMESTAMP] = reading.timestampMillis
+                prefs[Keys.LAST_SOURCE] = reading.source
+                prefs[Keys.LAST_REFRESH_FAILED] = false
+            } else {
+                // Preserve prior valid snapshot and timestamp without making it look fresh.
+                prefs[Keys.LAST_REFRESH_FAILED] = true
+            }
+        }
+    }
+
+    private fun mapPreferences(prefs: Preferences): VoltUiPreferences {
+        val accentMode = prefs[Keys.ACCENT_MODE]?.let { name ->
+            AccentMode.entries.firstOrNull { it.name == name }
+        } ?: AccentMode.SYSTEM
+
+        val manualColor = prefs[Keys.MANUAL_COLOR]?.let { name ->
+            ManualPaletteColor.entries.firstOrNull { it.name == name }
+        } ?: ManualPaletteColor.GRAPHITE
+
+        val surfaceStyle = prefs[Keys.SURFACE_STYLE]?.let { name ->
+            SurfaceStyle.entries.firstOrNull { it.name == name }
+        } ?: SurfaceStyle.ADAPTIVE
+
+        val contrastLevel = prefs[Keys.CONTRAST_LEVEL]?.let { name ->
+            ContrastLevel.entries.firstOrNull { it.name == name }
+        } ?: ContrastLevel.STANDARD
+
+        return VoltUiPreferences(
+            accentMode = accentMode,
+            manualColor = manualColor,
+            surfaceStyle = surfaceStyle,
+            contrastLevel = contrastLevel
+        )
+    }
+
+    private fun mapSnapshot(prefs: Preferences): BatterySnapshot {
+        val percent = prefs[Keys.LAST_PERCENT]?.takeIf { it in 0..100 }
+        val status = prefs[Keys.LAST_STATUS]?.let { name ->
+            BatteryChargeStatus.entries.firstOrNull { it.name == name }
+        } ?: BatteryChargeStatus.UNKNOWN
+        val timestamp = prefs[Keys.LAST_TIMESTAMP]
+        val source = prefs[Keys.LAST_SOURCE]
+        val lastFailed = prefs[Keys.LAST_REFRESH_FAILED] ?: false
+        val isRefreshing = prefs[Keys.IS_REFRESHING] ?: false
+
+        return BatterySnapshot(
+            percent = percent,
+            status = status,
+            timestampMillis = timestamp,
+            source = source,
+            lastRefreshFailed = lastFailed,
+            isRefreshing = isRefreshing
+        )
+    }
+}

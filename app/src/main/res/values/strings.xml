@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VOLT</string>
+    <string name="widget_name">VOLT — Батарея</string>
+    <string name="widget_description">Адаптивный виджет уровня заряда и статуса аккумулятора</string>
+</resources>
