@@ -8,15 +8,16 @@ import com.volt.batterywidget.domain.ContrastLevel
 import com.volt.batterywidget.domain.ManualPaletteColor
 import com.volt.batterywidget.domain.SurfaceStyle
 import com.volt.batterywidget.domain.VoltUiPreferences
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoltPreferencesRepositoryTest {
@@ -24,10 +25,10 @@ class VoltPreferencesRepositoryTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private fun createRepository(scope: TestScope, fileName: String = "volt_test.preferences_pb"): VoltPreferencesRepository {
+    private fun createRepository(scope: CoroutineScope, fileName: String = "volt_test.preferences_pb"): VoltPreferencesRepository {
         val dataStore = PreferenceDataStoreFactory.create(
             scope = scope,
-            produceFile = { tempFolder.newFile(fileName) }
+            produceFile = { File(tempFolder.root, fileName) }
         )
         return VoltPreferencesRepository(dataStore)
     }
