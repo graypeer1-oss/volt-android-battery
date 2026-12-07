@@ -10,6 +10,8 @@ import com.volt.batterywidget.domain.SurfaceStyle
 import com.volt.batterywidget.domain.VoltUiPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -78,13 +80,17 @@ class VoltPreferencesRepositoryTest {
 
     @Test
     fun `transparent surface persists across repository re-instantiation and toggles back and forth`() = runTest(UnconfinedTestDispatcher()) {
-        val file = tempFolder.newFile("volt_reopen.preferences_pb")
-        val ds1 = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file })
+        val file = File(tempFolder.root, "volt_reopen.preferences_pb")
+
+        val job1 = Job()
+        val scope1 = CoroutineScope(UnconfinedTestDispatcher() + job1)
+        val ds1 = PreferenceDataStoreFactory.create(scope = scope1, produceFile = { file })
         val repo1 = VoltPreferencesRepository(ds1)
 
         repo1.setSurfaceStyle(SurfaceStyle.TRANSPARENT)
         repo1.setManualColor(ManualPaletteColor.SAGE)
         assertEquals(SurfaceStyle.TRANSPARENT, repo1.getPreferences().surfaceStyle)
+        job1.cancelAndJoin()
 
         // Simulate reopening app / new Glance session reading same DataStore file
         val ds2 = PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file })
