@@ -6,8 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -53,15 +51,7 @@ import com.volt.batterywidget.work.BatteryRefreshCoordinator
 
 class VoltGlanceWidget : GlanceAppWidget() {
 
-    companion object {
-        private val COMPACT_1X1 = DpSize(64.dp, 64.dp)
-        private val STANDARD_2X2 = DpSize(120.dp, 120.dp)
-        private val HORIZONTAL_3X1 = DpSize(210.dp, 72.dp)
-    }
-
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(COMPACT_1X1, STANDARD_2X2, HORIZONTAL_3X1)
-    )
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val repository = VoltPreferencesRepository(context)
@@ -119,33 +109,39 @@ private fun VoltWidgetContent(
             .clickable(actionRunCallback<RefreshWidgetAction>())
     }
 
-    val isHorizontal = size.width >= 180.dp && size.height < 105.dp
-    val isCompact = !isHorizontal && (size.width < 105.dp || size.height < 105.dp)
+    val percentText = WidgetCopyFormatter.formatPercent(snapshot.percent)
+    val metrics = WidgetLayoutCalculator.calculate(
+        widthDp = size.width.value,
+        heightDp = size.height.value,
+        percentText = percentText
+    )
 
     Box(
-        modifier = containerModifier.padding(12.dp),
+        modifier = containerModifier.padding(metrics.containerPaddingDp.dp),
         contentAlignment = Alignment.Center
     ) {
-        when {
-            isHorizontal -> HorizontalWidgetLayout(
+        when (metrics.mode) {
+            WidgetLayoutMode.HORIZONTAL_3X1 -> HorizontalWidgetLayout(
                 snapshot = snapshot,
                 freshness = freshness,
+                metrics = metrics,
                 arcColorArgb = colors.accentArcArgb,
                 trackColorArgb = colors.trackArgb,
                 primaryTextArgb = colors.primaryTextArgb,
                 secondaryTextArgb = colors.secondaryTextArgb
             )
-            isCompact -> CompactWidgetLayout(
+            WidgetLayoutMode.COMPACT_1X1 -> CompactWidgetLayout(
                 snapshot = snapshot,
                 freshness = freshness,
-                isTiny = size.width < 76.dp || size.height < 76.dp,
+                metrics = metrics,
                 arcColorArgb = colors.accentArcArgb,
                 trackColorArgb = colors.trackArgb,
                 primaryTextArgb = colors.primaryTextArgb
             )
-            else -> StandardWidgetLayout(
+            WidgetLayoutMode.STANDARD_SQUARE -> StandardWidgetLayout(
                 snapshot = snapshot,
                 freshness = freshness,
+                metrics = metrics,
                 arcColorArgb = colors.accentArcArgb,
                 trackColorArgb = colors.trackArgb,
                 primaryTextArgb = colors.primaryTextArgb,
@@ -159,19 +155,16 @@ private fun VoltWidgetContent(
 private fun CompactWidgetLayout(
     snapshot: BatterySnapshot,
     freshness: ReadingFreshness,
-    isTiny: Boolean,
+    metrics: WidgetLayoutMetrics,
     arcColorArgb: Int,
     trackColorArgb: Int,
     primaryTextArgb: Int
 ) {
-    val ringDp: Dp = if (isTiny) 48.dp else 72.dp
-    val strokeDp: Dp = if (isTiny) 4.dp else 5.5.dp
-    val fontSize = if (isTiny) 12.sp else 18.sp
-
+    val ringDp = metrics.ringDp.dp
     val density = LocalContext.current.resources.displayMetrics.density
     val bitmap = RingBitmapRenderer.renderRingBitmap(
-        sizePx = (ringDp.value * density).toInt(),
-        strokePx = strokeDp.value * density,
+        sizePx = (metrics.ringDp * density).toInt(),
+        strokePx = metrics.strokeDp * density,
         percent = snapshot.percent,
         status = snapshot.status,
         freshness = freshness,
@@ -196,7 +189,7 @@ private fun CompactWidgetLayout(
             text = percentText,
             style = TextStyle(
                 color = ColorProvider(Color(primaryTextArgb)),
-                fontSize = fontSize,
+                fontSize = metrics.valueFontSp.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
@@ -208,17 +201,17 @@ private fun CompactWidgetLayout(
 private fun StandardWidgetLayout(
     snapshot: BatterySnapshot,
     freshness: ReadingFreshness,
+    metrics: WidgetLayoutMetrics,
     arcColorArgb: Int,
     trackColorArgb: Int,
     primaryTextArgb: Int,
     secondaryTextArgb: Int
 ) {
-    val ringDp = 104.dp
-    val strokeDp = 8.dp
+    val ringDp = metrics.ringDp.dp
     val density = LocalContext.current.resources.displayMetrics.density
     val bitmap = RingBitmapRenderer.renderRingBitmap(
-        sizePx = (ringDp.value * density).toInt(),
-        strokePx = strokeDp.value * density,
+        sizePx = (metrics.ringDp * density).toInt(),
+        strokePx = metrics.strokeDp * density,
         percent = snapshot.percent,
         status = snapshot.status,
         freshness = freshness,
@@ -229,7 +222,6 @@ private fun StandardWidgetLayout(
 
     val percentText = WidgetCopyFormatter.formatPercent(snapshot.percent)
     val statusText = WidgetCopyFormatter.formatStatusLabel(snapshot, freshness)
-    val valueFontSize = if (snapshot.percent == 100) 26.sp else 30.sp
 
     Column(
         modifier = GlanceModifier.fillMaxSize(),
@@ -249,19 +241,19 @@ private fun StandardWidgetLayout(
                 text = percentText,
                 style = TextStyle(
                     color = ColorProvider(Color(primaryTextArgb)),
-                    fontSize = valueFontSize,
+                    fontSize = metrics.valueFontSp.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
             )
         }
-        Spacer(modifier = GlanceModifier.height(6.dp))
+        Spacer(modifier = GlanceModifier.height(metrics.statusSpacerDp.dp))
         Text(
             text = statusText,
             maxLines = 1,
             style = TextStyle(
                 color = ColorProvider(Color(secondaryTextArgb)),
-                fontSize = 13.sp,
+                fontSize = metrics.statusFontSp.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center
             )
@@ -273,17 +265,17 @@ private fun StandardWidgetLayout(
 private fun HorizontalWidgetLayout(
     snapshot: BatterySnapshot,
     freshness: ReadingFreshness,
+    metrics: WidgetLayoutMetrics,
     arcColorArgb: Int,
     trackColorArgb: Int,
     primaryTextArgb: Int,
     secondaryTextArgb: Int
 ) {
-    val ringDp = 64.dp
-    val strokeDp = 5.dp
+    val ringDp = metrics.ringDp.dp
     val density = LocalContext.current.resources.displayMetrics.density
     val bitmap = RingBitmapRenderer.renderRingBitmap(
-        sizePx = (ringDp.value * density).toInt(),
-        strokePx = strokeDp.value * density,
+        sizePx = (metrics.ringDp * density).toInt(),
+        strokePx = metrics.strokeDp * density,
         percent = snapshot.percent,
         status = snapshot.status,
         freshness = freshness,
@@ -314,7 +306,7 @@ private fun HorizontalWidgetLayout(
                 text = percentText,
                 style = TextStyle(
                     color = ColorProvider(Color(primaryTextArgb)),
-                    fontSize = 16.sp,
+                    fontSize = metrics.valueFontSp.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center
                 )
@@ -327,7 +319,7 @@ private fun HorizontalWidgetLayout(
             maxLines = 2,
             style = TextStyle(
                 color = ColorProvider(Color(secondaryTextArgb)),
-                fontSize = 13.sp,
+                fontSize = metrics.statusFontSp.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.End
             )
