@@ -7,7 +7,6 @@ import com.volt.batterywidget.domain.BatteryReading
 import com.volt.batterywidget.domain.ContrastLevel
 import com.volt.batterywidget.domain.ManualPaletteColor
 import com.volt.batterywidget.domain.SurfaceStyle
-import com.volt.batterywidget.domain.VoltUiPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -104,16 +103,5 @@ class VoltPreferencesRepositoryTest {
 
         repo2.setSurfaceStyle(SurfaceStyle.TRANSPARENT)
         assertEquals(SurfaceStyle.TRANSPARENT, repo2.getPreferences().surfaceStyle)
-    }
-
-    @Test
-    fun `resolved widget surface color is fully transparent in TRANSPARENT mode`() {
-        val prefs = VoltUiPreferences(
-            accentMode = AccentMode.MANUAL,
-            manualColor = ManualPaletteColor.GRAPHITE,
-            surfaceStyle = SurfaceStyle.TRANSPARENT,
-            contrastLevel = ContrastLevel.STANDARD
-        )
-        assertEquals(SurfaceStyle.TRANSPARENT, prefs.surfaceStyle)
     }
 }
