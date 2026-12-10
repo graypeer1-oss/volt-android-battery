@@ -1,7 +1,9 @@
 package com.volt.batterywidget.ui.widget
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -15,12 +17,14 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -51,15 +55,26 @@ import com.volt.batterywidget.domain.VoltUiPreferences
 import com.volt.batterywidget.domain.WidgetCopyFormatter
 import com.volt.batterywidget.ui.theme.VoltColorResolver
 import com.volt.batterywidget.work.BatteryRefreshCoordinator
+import com.volt.batterywidget.work.VoltWorkScheduler
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 
 class VoltGlanceWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val repository = VoltPreferencesRepository(context)
+        val appContext = context.applicationContext
+        val repository = VoltPreferencesRepository(appContext)
+        val manager = GlanceAppWidgetManager(appContext)
+        val appWidgetId = manager.getAppWidgetId(id)
+
         val initialPrefs = repository.getPreferences()
-        val initialSnapshot = repository.getSnapshot()
+        val initialSnapshot = BatteryRefreshCoordinator.initializeWidgetIfNeeded(
+            context = appContext,
+            appWidgetId = appWidgetId
+        )
 
         provideContent {
             val prefs by repository.preferencesFlow.collectAsState(initial = initialPrefs)
@@ -78,8 +93,42 @@ class RefreshWidgetAction : ActionCallback {
         glanceId: GlanceId,
         parameters: ActionParameters
     ) {
-        BatteryRefreshCoordinator.refreshNow(context, showRefreshingIndicator = false)
+        val appContext = context.applicationContext
+        enqueueManualRefreshSafely(
+            tag = "RefreshWidgetAction",
+            reason = "legacy action callback"
+        ) {
+            withTimeout(6_000L) {
+                VoltWorkScheduler.enqueueManualRefreshAndAwait(appContext)
+            }
+        }
     }
+}
+
+internal suspend fun enqueueManualRefreshSafely(
+    tag: String,
+    reason: String,
+    enqueue: suspend () -> Unit
+): Boolean {
+    return try {
+        enqueue()
+        true
+    } catch (timeout: TimeoutCancellationException) {
+        Log.w(tag, "Timed out awaiting manual refresh enqueue ($reason)", timeout)
+        false
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        Log.e(tag, "Failed to enqueue manual refresh ($reason)", e)
+        false
+    }
+}
+
+internal fun manualRefreshAction(context: Context): Action {
+    val intent = Intent(context, ManualRefreshReceiver::class.java).apply {
+        action = ManualRefreshReceiver.ACTION_MANUAL_REFRESH
+    }
+    return actionSendBroadcast(intent)
 }
 
 @Composable
@@ -123,20 +172,21 @@ private fun VoltWidgetContent(
         size.width.value,
         size.height.value
     ) {
+        val refreshAction = manualRefreshAction(context)
         val isFullyTransparent = preferences.backgroundTransparencyPercent >= 100
         val containerModifier = if (isFullyTransparent) {
             GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
                 .background(Color.Transparent)
-                .clickable(actionRunCallback<RefreshWidgetAction>())
+                .clickable(refreshAction)
         } else {
             GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
                 .cornerRadius(24.dp)
                 .background(Color(colors.surfaceArgb))
-                .clickable(actionRunCallback<RefreshWidgetAction>())
+                .clickable(refreshAction)
         }
 
         Box(
@@ -203,7 +253,7 @@ private fun CompactWidgetLayout(
     Box(
         modifier = GlanceModifier
             .size(ringDp)
-            .clickable(actionRunCallback<RefreshWidgetAction>()),
+            .clickable(manualRefreshAction(LocalContext.current)),
         contentAlignment = Alignment.Center
     ) {
         Image(
@@ -252,7 +302,7 @@ private fun StandardWidgetLayout(
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
-            .clickable(actionRunCallback<RefreshWidgetAction>()),
+            .clickable(manualRefreshAction(LocalContext.current)),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -319,7 +369,7 @@ private fun HorizontalWidgetLayout(
         modifier = GlanceModifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp)
-            .clickable(actionRunCallback<RefreshWidgetAction>()),
+            .clickable(manualRefreshAction(LocalContext.current)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

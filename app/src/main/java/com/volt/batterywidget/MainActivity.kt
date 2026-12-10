@@ -78,10 +78,6 @@ class MainActivity : ComponentActivity() {
                 )
                 var pinMessage by remember { mutableStateOf<String?>(null) }
 
-                LaunchedEffect(Unit) {
-                    BatteryRefreshCoordinator.refreshNow(applicationContext)
-                }
-
                 LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                     scope.launch {
                         BatteryRefreshCoordinator.refreshNow(applicationContext)

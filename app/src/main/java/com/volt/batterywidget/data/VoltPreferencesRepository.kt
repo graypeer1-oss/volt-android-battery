@@ -2,12 +2,14 @@ package com.volt.batterywidget.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.volt.batterywidget.domain.AccentMode
 import com.volt.batterywidget.domain.AppThemeMode
@@ -43,6 +45,7 @@ class VoltPreferencesRepository internal constructor(
         val LAST_SOURCE = stringPreferencesKey("last_source")
         val LAST_REFRESH_FAILED = booleanPreferencesKey("last_refresh_failed")
         val IS_REFRESHING = booleanPreferencesKey("is_refreshing")
+        val INITIALIZED_WIDGET_IDS = stringSetPreferencesKey("initialized_widget_ids")
     }
 
     val preferencesFlow: Flow<VoltUiPreferences> = dataStore.data.map { prefs ->
@@ -59,6 +62,10 @@ class VoltPreferencesRepository internal constructor(
 
     suspend fun getSnapshot(): BatterySnapshot {
         return mapSnapshot(dataStore.data.first())
+    }
+
+    suspend fun getInitializedWidgetIds(): Set<Int> {
+        return parseWidgetIds(dataStore.data.first()[Keys.INITIALIZED_WIDGET_IDS])
     }
 
     suspend fun setAccentMode(mode: AccentMode) {
@@ -116,18 +123,73 @@ class VoltPreferencesRepository internal constructor(
 
     suspend fun recordReading(reading: BatteryReading) {
         dataStore.edit { prefs ->
+            applyReading(prefs, reading)
+        }
+    }
+
+    suspend fun recordRefreshFailure() {
+        dataStore.edit { prefs ->
             prefs[Keys.IS_REFRESHING] = false
-            if (reading.isValid && reading.percent != null) {
+            prefs[Keys.LAST_REFRESH_FAILED] = true
+        }
+    }
+
+    suspend fun reconcileInitializedWidgetIds(activeWidgetIds: Set<Int>) {
+        dataStore.edit { prefs ->
+            val current = parseWidgetIds(prefs[Keys.INITIALIZED_WIDGET_IDS])
+            val reconciled = current.intersect(activeWidgetIds)
+            if (reconciled != current) {
+                prefs[Keys.INITIALIZED_WIDGET_IDS] = reconciled.map(Int::toString).toSet()
+            }
+        }
+    }
+
+    suspend fun recordInitialWidgetReading(
+        appWidgetId: Int,
+        activeWidgetIds: Set<Int>?,
+        reading: BatteryReading?
+    ): BatterySnapshot {
+        val updated = dataStore.edit { prefs ->
+            val current = parseWidgetIds(prefs[Keys.INITIALIZED_WIDGET_IDS])
+            val nextIds = if (activeWidgetIds != null) {
+                current.intersect(activeWidgetIds) + appWidgetId
+            } else {
+                // Unknown active IDs (resolver failure): preserve existing marks without pruning.
+                current + appWidgetId
+            }
+            prefs[Keys.INITIALIZED_WIDGET_IDS] = nextIds.map(Int::toString).toSet()
+
+            if (reading != null) {
+                applyReading(prefs, reading)
+            } else {
+                prefs[Keys.IS_REFRESHING] = false
+                prefs[Keys.LAST_REFRESH_FAILED] = true
+            }
+        }
+        return mapSnapshot(updated)
+    }
+
+    private fun applyReading(prefs: MutablePreferences, reading: BatteryReading) {
+        prefs[Keys.IS_REFRESHING] = false
+        if (reading.isValid && reading.percent != null) {
+            val existingTimestamp = prefs[Keys.LAST_TIMESTAMP]
+            // Guard against an older reading overwriting a fresher snapshot.
+            if (existingTimestamp == null || reading.timestampMillis >= existingTimestamp) {
                 prefs[Keys.LAST_PERCENT] = reading.percent
                 prefs[Keys.LAST_STATUS] = reading.status.name
                 prefs[Keys.LAST_TIMESTAMP] = reading.timestampMillis
                 prefs[Keys.LAST_SOURCE] = reading.source
                 prefs[Keys.LAST_REFRESH_FAILED] = false
-            } else {
-                // Preserve prior valid snapshot and timestamp without making it look fresh.
-                prefs[Keys.LAST_REFRESH_FAILED] = true
             }
+        } else {
+            // Preserve prior valid snapshot and timestamp without making it look fresh.
+            prefs[Keys.LAST_REFRESH_FAILED] = true
         }
+    }
+
+    private fun parseWidgetIds(raw: Set<String>?): Set<Int> {
+        if (raw.isNullOrEmpty()) return emptySet()
+        return raw.mapNotNull { it.toIntOrNull() }.toSet()
     }
 
     private fun mapPreferences(prefs: Preferences): VoltUiPreferences {

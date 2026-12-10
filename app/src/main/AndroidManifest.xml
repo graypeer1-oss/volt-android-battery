@@ -22,7 +22,7 @@
 
         <receiver
             android:name=".ui.widget.VoltWidgetReceiver"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -31,6 +31,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/volt_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".ui.widget.ManualRefreshReceiver"
+            android:exported="false" />
 
     </application>
 
