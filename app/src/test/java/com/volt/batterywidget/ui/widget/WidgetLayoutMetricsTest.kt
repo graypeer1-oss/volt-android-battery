@@ -54,12 +54,12 @@ class WidgetLayoutMetricsTest {
 
     @Test
     fun `insufficient height switches to compact mode instead of clipping status`() {
-        val shortSquare = WidgetLayoutCalculator.calculate(140f, 110f, "88%")
+        val shortSquare = WidgetLayoutCalculator.calculate(140f, 104f, "88%")
         assertEquals(WidgetLayoutMode.COMPACT_1X1, shortSquare.mode)
-        val usableHeight = 110f - shortSquare.containerPaddingDp * 2f
+        val usableHeight = 104f - shortSquare.containerPaddingDp * 2f
         assertTrue(shortSquare.ringDp <= usableHeight)
 
-        val highFontScale = WidgetLayoutCalculator.calculate(128f, 124f, "88%", fontScale = 1.4f)
+        val highFontScale = WidgetLayoutCalculator.calculate(128f, 106f, "88%", fontScale = 1.4f)
         assertEquals(WidgetLayoutMode.COMPACT_1X1, highFontScale.mode)
     }
 

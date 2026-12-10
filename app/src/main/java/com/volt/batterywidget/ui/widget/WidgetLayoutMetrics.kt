@@ -57,7 +57,7 @@ object WidgetLayoutCalculator {
             )
         }
 
-        if (safeWidth >= 104f && safeHeight >= 122f) {
+        if (safeWidth >= 104f && safeHeight >= 110f) {
             val minSide = min(safeWidth, safeHeight)
             val padding = (minSide * 0.07f).coerceIn(8f, 14f)
             val usableWidth = safeWidth - padding * 2f
