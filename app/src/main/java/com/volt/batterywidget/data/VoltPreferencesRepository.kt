@@ -32,6 +32,7 @@ class VoltPreferencesRepository internal constructor(
         val ACCENT_MODE = stringPreferencesKey("accent_mode")
         val MANUAL_COLOR = stringPreferencesKey("manual_color")
         val SURFACE_STYLE = stringPreferencesKey("surface_style")
+        val BACKGROUND_TRANSPARENCY = intPreferencesKey("background_transparency")
         val CONTRAST_LEVEL = stringPreferencesKey("contrast_level")
 
         val LAST_PERCENT = intPreferencesKey("last_percent")
@@ -74,6 +75,22 @@ class VoltPreferencesRepository internal constructor(
     suspend fun setSurfaceStyle(style: SurfaceStyle) {
         dataStore.edit { prefs ->
             prefs[Keys.SURFACE_STYLE] = style.name
+            prefs[Keys.BACKGROUND_TRANSPARENCY] = when (style) {
+                SurfaceStyle.ADAPTIVE -> 0
+                SurfaceStyle.TRANSPARENT -> 100
+            }
+        }
+    }
+
+    suspend fun setBackgroundTransparency(percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        dataStore.edit { prefs ->
+            prefs[Keys.BACKGROUND_TRANSPARENCY] = clamped
+            prefs[Keys.SURFACE_STYLE] = if (clamped >= 100) {
+                SurfaceStyle.TRANSPARENT.name
+            } else {
+                SurfaceStyle.ADAPTIVE.name
+            }
         }
     }
 
@@ -118,6 +135,10 @@ class VoltPreferencesRepository internal constructor(
             SurfaceStyle.entries.firstOrNull { it.name == name }
         } ?: SurfaceStyle.ADAPTIVE
 
+        val backgroundTransparencyPercent = prefs[Keys.BACKGROUND_TRANSPARENCY]
+            ?.coerceIn(0, 100)
+            ?: if (surfaceStyle == SurfaceStyle.TRANSPARENT) 100 else 0
+
         val contrastLevel = prefs[Keys.CONTRAST_LEVEL]?.let { name ->
             ContrastLevel.entries.firstOrNull { it.name == name }
         } ?: ContrastLevel.STANDARD
@@ -126,6 +147,7 @@ class VoltPreferencesRepository internal constructor(
             accentMode = accentMode,
             manualColor = manualColor,
             surfaceStyle = surfaceStyle,
+            backgroundTransparencyPercent = backgroundTransparencyPercent,
             contrastLevel = contrastLevel
         )
     }

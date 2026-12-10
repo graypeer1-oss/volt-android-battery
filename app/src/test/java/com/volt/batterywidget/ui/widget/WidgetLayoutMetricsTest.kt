@@ -49,6 +49,26 @@ class WidgetLayoutMetricsTest {
         assertEquals(WidgetLayoutMode.HORIZONTAL_3X1, metrics.mode)
         val usableHeight = 72f - metrics.containerPaddingDp * 2f
         assertTrue(metrics.ringDp <= usableHeight)
-        assertTrue(metrics.ringDp >= 48f)
+        assertTrue(metrics.ringDp >= 44f)
+    }
+
+    @Test
+    fun `insufficient height switches to compact mode instead of clipping status`() {
+        val shortSquare = WidgetLayoutCalculator.calculate(140f, 110f, "88%")
+        assertEquals(WidgetLayoutMode.COMPACT_1X1, shortSquare.mode)
+        val usableHeight = 110f - shortSquare.containerPaddingDp * 2f
+        assertTrue(shortSquare.ringDp <= usableHeight)
+
+        val highFontScale = WidgetLayoutCalculator.calculate(128f, 124f, "88%", fontScale = 1.4f)
+        assertEquals(WidgetLayoutMode.COMPACT_1X1, highFontScale.mode)
+    }
+
+    @Test
+    fun `standard square reserves enough height for scaled status text`() {
+        val metrics = WidgetLayoutCalculator.calculate(160f, 160f, "88%", fontScale = 1.3f)
+        assertEquals(WidgetLayoutMode.STANDARD_SQUARE, metrics.mode)
+        val usableHeight = 160f - metrics.containerPaddingDp * 2f
+        val minStatusHeight = metrics.statusFontSp * 1.3f * 1.4f
+        assertTrue(metrics.ringDp + metrics.statusSpacerDp + minStatusHeight <= usableHeight)
     }
 }

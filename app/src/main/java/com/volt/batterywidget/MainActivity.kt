@@ -93,6 +93,12 @@ class MainActivity : ComponentActivity() {
                             BatteryRefreshCoordinator.updateWidgetsOnly(applicationContext)
                         }
                     },
+                    onBackgroundTransparencyFinished = { percent ->
+                        scope.launch {
+                            repository.setBackgroundTransparency(percent)
+                            BatteryRefreshCoordinator.updateWidgetsOnly(applicationContext)
+                        }
+                    },
                     onSelectContrastLevel = { level ->
                         scope.launch {
                             repository.setContrastLevel(level)

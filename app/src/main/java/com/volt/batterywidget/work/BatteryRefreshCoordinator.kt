@@ -1,7 +1,7 @@
 package com.volt.batterywidget.work
 
 import android.content.Context
-import androidx.glance.appwidget.updateAll
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import com.volt.batterywidget.data.AndroidBatteryReader
 import com.volt.batterywidget.data.VoltPreferencesRepository
 import com.volt.batterywidget.ui.widget.VoltGlanceWidget
@@ -19,16 +19,25 @@ object BatteryRefreshCoordinator {
         refreshMutex.withLock {
             if (showRefreshingIndicator) {
                 repository.setRefreshing(true)
-                VoltGlanceWidget().updateAll(appContext)
+                updateAllWidgetInstances(appContext)
             }
 
             val reading = reader.readCurrent()
             repository.recordReading(reading)
-            VoltGlanceWidget().updateAll(appContext)
+            updateAllWidgetInstances(appContext)
         }
     }
 
     suspend fun updateWidgetsOnly(context: Context) {
-        VoltGlanceWidget().updateAll(context.applicationContext)
+        updateAllWidgetInstances(context.applicationContext)
+    }
+
+    private suspend fun updateAllWidgetInstances(appContext: Context) {
+        val widget = VoltGlanceWidget()
+        val manager = GlanceAppWidgetManager(appContext)
+        val glanceIds = manager.getGlanceIds(VoltGlanceWidget::class.java)
+        for (glanceId in glanceIds) {
+            widget.update(appContext, glanceId)
+        }
     }
 }

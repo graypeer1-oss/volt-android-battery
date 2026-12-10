@@ -1,6 +1,5 @@
 package com.volt.batterywidget.ui.app
 
-import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,18 +31,19 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -54,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +69,8 @@ import com.volt.batterywidget.domain.SurfaceStyle
 import com.volt.batterywidget.domain.VoltUiPreferences
 import com.volt.batterywidget.domain.WidgetCopyFormatter
 import com.volt.batterywidget.ui.theme.VoltColorResolver
+import com.volt.batterywidget.ui.theme.VoltPalette
+import kotlin.math.roundToInt
 
 private enum class PreviewSize(val label: String) {
     SIZE_2X2("2×2"),
@@ -83,19 +87,35 @@ fun VoltCompanionScreen(
     onSelectAccentMode: (AccentMode) -> Unit,
     onSelectManualColor: (ManualPaletteColor) -> Unit,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
+    onBackgroundTransparencyFinished: (Int) -> Unit,
     onSelectContrastLevel: (ContrastLevel) -> Unit,
     onAddWidgetClick: () -> Unit
 ) {
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
     val freshness = FreshnessEvaluator.evaluate(snapshot, System.currentTimeMillis())
+
+    var previewSize by remember { mutableStateOf(PreviewSize.SIZE_2X2) }
+    var previewDarkStage by remember(isDark) { mutableStateOf(isDark) }
+    var sliderTransparency by remember(preferences.backgroundTransparencyPercent) {
+        mutableFloatStateOf(preferences.backgroundTransparencyPercent.toFloat())
+    }
+
+    val effectiveTransparency = sliderTransparency.roundToInt().coerceIn(0, 100)
+    val effectivePreferences = preferences.copy(
+        backgroundTransparencyPercent = effectiveTransparency,
+        surfaceStyle = if (effectiveTransparency >= 100) SurfaceStyle.TRANSPARENT else SurfaceStyle.ADAPTIVE
+    )
+
     val widgetColors = VoltColorResolver.resolveWidgetColors(
         context = context,
-        preferences = preferences,
+        preferences = effectivePreferences,
         freshness = freshness,
-        isDark = isDark
+        isDark = previewDarkStage
     )
-    var previewSize by remember { mutableStateOf(PreviewSize.SIZE_2X2) }
+
+    val appAccentColor = if (isDark) VoltPalette.DarkAccent else VoltPalette.LightAccent
+    val appPillBg = if (isDark) VoltPalette.DarkPillBg else VoltPalette.LightPillBg
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -107,19 +127,24 @@ fun VoltCompanionScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             HeaderSection(
                 snapshot = snapshot,
                 freshness = freshness,
+                accentColor = appAccentColor,
+                pillBg = appPillBg,
                 onRefreshClick = onRefreshClick
             )
 
             WidgetPreviewCard(
                 previewSize = previewSize,
                 onPreviewSizeChange = { previewSize = it },
-                preferences = preferences,
+                previewDarkStage = previewDarkStage,
+                onPreviewStageChange = { previewDarkStage = it },
+                isAppDark = isDark,
+                preferences = effectivePreferences,
                 snapshot = snapshot,
                 freshness = freshness,
                 arcColor = Color(widgetColors.accentArcArgb),
@@ -132,13 +157,26 @@ fun VoltCompanionScreen(
             AccentColorSection(
                 preferences = preferences,
                 isDark = isDark,
+                accentColor = appAccentColor,
                 onSelectAccentMode = onSelectAccentMode,
                 onSelectManualColor = onSelectManualColor
             )
 
             SurfaceStyleSection(
-                surfaceStyle = preferences.surfaceStyle,
-                onSelectSurfaceStyle = onSelectSurfaceStyle
+                transparencyPercent = effectiveTransparency,
+                sliderValue = sliderTransparency,
+                accentColor = appAccentColor,
+                onSelectSurfaceStyle = { style ->
+                    sliderTransparency = when (style) {
+                        SurfaceStyle.ADAPTIVE -> 0f
+                        SurfaceStyle.TRANSPARENT -> 100f
+                    }
+                    onSelectSurfaceStyle(style)
+                },
+                onSliderValueChange = { sliderTransparency = it },
+                onSliderValueChangeFinished = {
+                    onBackgroundTransparencyFinished(sliderTransparency.roundToInt().coerceIn(0, 100))
+                }
             )
 
             ContrastSection(
@@ -158,6 +196,8 @@ fun VoltCompanionScreen(
 private fun HeaderSection(
     snapshot: BatterySnapshot,
     freshness: ReadingFreshness,
+    accentColor: Color,
+    pillBg: Color,
     onRefreshClick: () -> Unit
 ) {
     val timeText = WidgetCopyFormatter.formatTime(snapshot.timestampMillis) ?: "—"
@@ -169,28 +209,49 @@ private fun HeaderSection(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "VOLT",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
+                fontSize = 22.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
             )
             Text(
                 text = "Снимок: $timeText · ${freshnessLabelRu(freshness)}",
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        OutlinedButton(
-            onClick = onRefreshClick,
-            modifier = Modifier.height(48.dp)
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(100.dp))
+                .background(pillBg)
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(100.dp))
+                .clickable(role = Role.Button, onClick = onRefreshClick)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Text("Обновить")
+            Text(
+                text = "Обновить",
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = accentColor,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WidgetPreviewCard(
     previewSize: PreviewSize,
     onPreviewSizeChange: (PreviewSize) -> Unit,
+    previewDarkStage: Boolean,
+    onPreviewStageChange: (Boolean) -> Unit,
+    isAppDark: Boolean,
     preferences: VoltUiPreferences,
     snapshot: BatterySnapshot,
     freshness: ReadingFreshness,
@@ -201,28 +262,34 @@ private fun WidgetPreviewCard(
     secondaryTextColor: Color
 ) {
     Card(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "Предпросмотр виджета",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     PreviewSize.entries.forEach { item ->
                         SegmentedChip(
                             label = item.label,
@@ -233,49 +300,59 @@ private fun WidgetPreviewCard(
                 }
             }
 
-            val previewStageModifier = if (preferences.surfaceStyle == SurfaceStyle.TRANSPARENT) {
-                Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.surfaceVariant,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                            )
-                        )
-                    )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Фон предпросмотра",
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                PreviewStageToggle(
+                    isDarkStage = previewDarkStage,
+                    isAppDark = isAppDark,
+                    onSelectStage = onPreviewStageChange
+                )
+            }
+
+            val stageBg = if (previewDarkStage) {
+                VoltPalette.DarkPreviewStage
             } else {
-                Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.background)
+                VoltPalette.LightPreviewStage
             }
 
             Box(
-                modifier = previewStageModifier,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(168.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(stageBg),
                 contentAlignment = Alignment.Center
             ) {
                 val baseSizeModifier = when (previewSize) {
                     PreviewSize.SIZE_1X1 -> Modifier.size(96.dp)
-                    PreviewSize.SIZE_2X2 -> Modifier.size(156.dp)
+                    PreviewSize.SIZE_2X2 -> Modifier.size(150.dp)
                     PreviewSize.SIZE_3X1 -> Modifier
                         .width(248.dp)
                         .height(88.dp)
                 }.clip(RoundedCornerShape(24.dp))
 
-                val widgetContainerModifier = when (preferences.surfaceStyle) {
-                    SurfaceStyle.ADAPTIVE -> baseSizeModifier
-                        .background(surfaceColor)
-                        .padding(12.dp)
-                    SurfaceStyle.TRANSPARENT -> baseSizeModifier
+                val isFullyTransparent = preferences.backgroundTransparencyPercent >= 100
+                val widgetContainerModifier = if (isFullyTransparent) {
+                    baseSizeModifier
                         .border(
                             width = 1.dp,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                             shape = RoundedCornerShape(24.dp)
                         )
+                        .padding(12.dp)
+                } else {
+                    baseSizeModifier
+                        .background(surfaceColor)
                         .padding(12.dp)
                 }
 
@@ -301,7 +378,7 @@ private fun WidgetPreviewCard(
                                     style = TextStyle(
                                         color = primaryTextColor,
                                         fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontFeatureSettings = "tnum"
                                     )
                                 )
@@ -313,8 +390,8 @@ private fun WidgetPreviewCard(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 ComposeRing(
-                                    diameter = 104.dp,
-                                    strokeWidth = 8.dp,
+                                    diameter = 96.dp,
+                                    strokeWidth = 7.4.dp,
                                     percent = snapshot.percent,
                                     freshness = freshness,
                                     arcColor = arcColor,
@@ -324,8 +401,8 @@ private fun WidgetPreviewCard(
                                         text = percentText,
                                         style = TextStyle(
                                             color = primaryTextColor,
-                                            fontSize = if (snapshot.percent == 100) 26.sp else 30.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontSize = if (snapshot.percent == 100) 24.sp else 27.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             fontFeatureSettings = "tnum"
                                         )
                                     )
@@ -362,7 +439,7 @@ private fun WidgetPreviewCard(
                                         style = TextStyle(
                                             color = primaryTextColor,
                                             fontSize = 16.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.SemiBold,
                                             fontFeatureSettings = "tnum"
                                         )
                                     )
@@ -380,6 +457,51 @@ private fun WidgetPreviewCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewStageToggle(
+    isDarkStage: Boolean,
+    isAppDark: Boolean,
+    onSelectStage: (Boolean) -> Unit
+) {
+    val pillBg = if (isAppDark) VoltPalette.DarkSegmentedBg else VoltPalette.LightSegmentedBg
+    val activeBg = if (isAppDark) VoltPalette.DarkSegmentedActive else Color.White
+
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(100.dp))
+            .background(pillBg)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        listOf(false to "Светлый", true to "Тёмный").forEach { (darkOption, label) ->
+            val selected = isDarkStage == darkOption
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(100.dp))
+                    .background(if (selected) activeBg else Color.Transparent)
+                    .clickable(role = Role.RadioButton) { onSelectStage(darkOption) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
     }
@@ -427,11 +549,11 @@ private fun ComposeRing(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AccentColorSection(
     preferences: VoltUiPreferences,
     isDark: Boolean,
+    accentColor: Color,
     onSelectAccentMode: (AccentMode) -> Unit,
     onSelectManualColor: (ManualPaletteColor) -> Unit
 ) {
@@ -456,34 +578,63 @@ private fun AccentColorSection(
 
         if (preferences.accentMode == AccentMode.MANUAL) {
             Spacer(modifier = Modifier.height(12.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Палитра",
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = preferences.manualColor.displayNameRu,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentColor
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 ManualPaletteColor.entries.forEach { paletteColor ->
                     val swatch = Color(if (isDark) paletteColor.darkHex else paletteColor.lightHex)
                     val isSelected = preferences.manualColor == paletteColor
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
-                            .background(swatch)
-                            .border(
-                                width = if (isSelected) 3.dp else 1.dp,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.outline
-                                },
-                                shape = CircleShape
-                            )
                             .clickable(role = Role.RadioButton) {
                                 onSelectManualColor(paletteColor)
                             }
                             .semantics {
                                 contentDescription = paletteColor.displayNameRu
-                            }
-                    )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(swatch)
+                                .border(
+                                    width = if (isSelected) 2.5.dp else 1.dp,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.outline
+                                    },
+                                    shape = CircleShape
+                                )
+                        )
+                    }
                 }
             }
         }
@@ -492,28 +643,78 @@ private fun AccentColorSection(
 
 @Composable
 private fun SurfaceStyleSection(
-    surfaceStyle: SurfaceStyle,
-    onSelectSurfaceStyle: (SurfaceStyle) -> Unit
+    transparencyPercent: Int,
+    sliderValue: Float,
+    accentColor: Color,
+    onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
+    onSliderValueChange: (Float) -> Unit,
+    onSliderValueChangeFinished: () -> Unit
 ) {
     SectionCard(title = "Фон виджета") {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SurfaceStyle.entries.forEach { style ->
-                SegmentedOption(
-                    label = style.displayNameRu,
-                    selected = surfaceStyle == style,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onSelectSurfaceStyle(style) }
-                )
-            }
+            SegmentedOption(
+                label = SurfaceStyle.ADAPTIVE.displayNameRu,
+                selected = transparencyPercent == 0,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelectSurfaceStyle(SurfaceStyle.ADAPTIVE) }
+            )
+            SegmentedOption(
+                label = SurfaceStyle.TRANSPARENT.displayNameRu,
+                selected = transparencyPercent >= 100,
+                modifier = Modifier.weight(1f),
+                onClick = { onSelectSurfaceStyle(SurfaceStyle.TRANSPARENT) }
+            )
         }
-        if (surfaceStyle == SurfaceStyle.TRANSPARENT) {
-            Spacer(modifier = Modifier.height(8.dp))
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Прозрачность фона",
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "$transparencyPercent%",
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = accentColor
+            )
+        }
+
+        Slider(
+            value = sliderValue,
+            onValueChange = onSliderValueChange,
+            onValueChangeFinished = onSliderValueChangeFinished,
+            valueRange = 0f..100f,
+            colors = SliderDefaults.colors(
+                thumbColor = accentColor,
+                activeTrackColor = accentColor,
+                inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = "Прозрачность фона виджета"
+                }
+        )
+
+        if (transparencyPercent >= 50) {
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "На пёстрых и высококонтрастных обоях читаемость может снижаться; для более предсказуемой читаемости рекомендуется режим «Адаптивный».",
-                style = MaterialTheme.typography.bodySmall,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -547,9 +748,14 @@ private fun AddWidgetSection(
     pinStatusMessage: String?,
     onAddWidgetClick: () -> Unit
 ) {
-    SectionCard(title = "Добавление на главный экран") {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
         Button(
             onClick = onAddWidgetClick,
+            shape = RoundedCornerShape(16.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp),
@@ -558,23 +764,32 @@ private fun AddWidgetSection(
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
         ) {
-            Text("Добавить виджет на экран")
-        }
-
-        if (pinStatusMessage != null) {
-            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = pinStatusMessage,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = "Добавить виджет на экран",
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        if (pinStatusMessage != null) {
+            Text(
+                text = pinStatusMessage,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         Text(
-            text = "Если кнопка не открыла окно лаунчера: удерживайте пустое место на рабочем столе → «Виджеты» → найдите «VOLT» и перетащите виджет на экран.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            text = "При недоступности автодобавления удерживайте пустое место на рабочем столе → «Виджеты» → найдите «VOLT» и перетащите виджет на экран.",
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -585,21 +800,23 @@ private fun SectionCard(
     content: @Composable () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             content()
         }
     }
@@ -624,18 +841,22 @@ private fun SegmentedOption(
     }
     Box(
         modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(container)
-            .clickable(role = Role.RadioButton, onClick = onClick),
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
             color = textColor,
-            style = MaterialTheme.typography.bodyMedium,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
             fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -658,7 +879,7 @@ private fun SegmentedChip(
     }
     Box(
         modifier = Modifier
-            .height(36.dp)
+            .height(32.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(container)
             .clickable(role = Role.RadioButton, onClick = onClick)
@@ -668,8 +889,11 @@ private fun SegmentedChip(
         Text(
             text = label,
             color = textColor,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

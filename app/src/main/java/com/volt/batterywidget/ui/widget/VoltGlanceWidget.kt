@@ -77,7 +77,7 @@ class RefreshWidgetAction : ActionCallback {
         glanceId: GlanceId,
         parameters: ActionParameters
     ) {
-        BatteryRefreshCoordinator.refreshNow(context, showRefreshingIndicator = true)
+        BatteryRefreshCoordinator.refreshNow(context, showRefreshingIndicator = false)
     }
 }
 
@@ -88,7 +88,8 @@ private fun VoltWidgetContent(
 ) {
     val context = LocalContext.current
     val size = LocalSize.current
-    val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+    val config = context.resources.configuration
+    val isDark = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
 
     val freshness = FreshnessEvaluator.evaluate(snapshot, System.currentTimeMillis())
@@ -103,22 +104,32 @@ private fun VoltWidgetContent(
     val metrics = WidgetLayoutCalculator.calculate(
         widthDp = size.width.value,
         heightDp = size.height.value,
-        percentText = percentText
+        percentText = percentText,
+        fontScale = config.fontScale
     )
 
-    key(preferences.surfaceStyle) {
-        val containerModifier = when (preferences.surfaceStyle) {
-            SurfaceStyle.ADAPTIVE -> GlanceModifier
+    key(
+        preferences,
+        snapshot.percent,
+        snapshot.status,
+        snapshot.timestampMillis,
+        freshness,
+        size.width.value,
+        size.height.value
+    ) {
+        val isFullyTransparent = preferences.backgroundTransparencyPercent >= 100
+        val containerModifier = if (isFullyTransparent) {
+            GlanceModifier
+                .fillMaxSize()
+                .appWidgetBackground()
+                .background(Color.Transparent)
+                .clickable(actionRunCallback<RefreshWidgetAction>())
+        } else {
+            GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
                 .cornerRadius(24.dp)
                 .background(Color(colors.surfaceArgb))
-                .clickable(actionRunCallback<RefreshWidgetAction>())
-
-            SurfaceStyle.TRANSPARENT -> GlanceModifier
-                .fillMaxSize()
-                .appWidgetBackground()
-                .background(Color.Transparent)
                 .clickable(actionRunCallback<RefreshWidgetAction>())
         }
 
@@ -184,7 +195,9 @@ private fun CompactWidgetLayout(
     val statusText = WidgetCopyFormatter.formatStatusLabel(snapshot, freshness)
 
     Box(
-        modifier = GlanceModifier.size(ringDp),
+        modifier = GlanceModifier
+            .size(ringDp)
+            .clickable(actionRunCallback<RefreshWidgetAction>()),
         contentAlignment = Alignment.Center
     ) {
         Image(
@@ -231,7 +244,9 @@ private fun StandardWidgetLayout(
     val statusText = WidgetCopyFormatter.formatStatusLabel(snapshot, freshness)
 
     Column(
-        modifier = GlanceModifier.fillMaxSize(),
+        modifier = GlanceModifier
+            .fillMaxSize()
+            .clickable(actionRunCallback<RefreshWidgetAction>()),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -297,7 +312,8 @@ private fun HorizontalWidgetLayout(
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = 4.dp)
+            .clickable(actionRunCallback<RefreshWidgetAction>()),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

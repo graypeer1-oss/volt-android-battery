@@ -70,6 +70,7 @@ data class VoltUiPreferences(
     val accentMode: AccentMode = AccentMode.SYSTEM,
     val manualColor: ManualPaletteColor = ManualPaletteColor.GRAPHITE,
     val surfaceStyle: SurfaceStyle = SurfaceStyle.ADAPTIVE,
+    val backgroundTransparencyPercent: Int = 0,
     val contrastLevel: ContrastLevel = ContrastLevel.STANDARD
 )
 

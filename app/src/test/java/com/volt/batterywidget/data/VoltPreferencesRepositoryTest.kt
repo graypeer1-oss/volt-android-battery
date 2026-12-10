@@ -103,5 +103,31 @@ class VoltPreferencesRepositoryTest {
 
         repo2.setSurfaceStyle(SurfaceStyle.TRANSPARENT)
         assertEquals(SurfaceStyle.TRANSPARENT, repo2.getPreferences().surfaceStyle)
+        assertEquals(100, repo2.getPreferences().backgroundTransparencyPercent)
+    }
+
+    @Test
+    fun `background transparency slider persists 0 to 100 and syncs with surface style`() = runTest(UnconfinedTestDispatcher()) {
+        val repo = createRepository(backgroundScope, "volt_transparency.preferences_pb")
+
+        assertEquals(0, repo.getPreferences().backgroundTransparencyPercent)
+
+        repo.setBackgroundTransparency(45)
+        assertEquals(45, repo.getPreferences().backgroundTransparencyPercent)
+        assertEquals(SurfaceStyle.ADAPTIVE, repo.getPreferences().surfaceStyle)
+
+        repo.setBackgroundTransparency(100)
+        assertEquals(100, repo.getPreferences().backgroundTransparencyPercent)
+        assertEquals(SurfaceStyle.TRANSPARENT, repo.getPreferences().surfaceStyle)
+
+        repo.setSurfaceStyle(SurfaceStyle.ADAPTIVE)
+        assertEquals(0, repo.getPreferences().backgroundTransparencyPercent)
+        assertEquals(SurfaceStyle.ADAPTIVE, repo.getPreferences().surfaceStyle)
+
+        // Clamps out-of-range values
+        repo.setBackgroundTransparency(150)
+        assertEquals(100, repo.getPreferences().backgroundTransparencyPercent)
+        repo.setBackgroundTransparency(-20)
+        assertEquals(0, repo.getPreferences().backgroundTransparencyPercent)
     }
 }

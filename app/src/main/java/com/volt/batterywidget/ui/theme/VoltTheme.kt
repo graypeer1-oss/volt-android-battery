@@ -20,39 +20,52 @@ import com.volt.batterywidget.domain.SurfaceStyle
 import com.volt.batterywidget.domain.VoltUiPreferences
 
 object VoltPalette {
-    val LightBackground = Color(0xFFF6F7F9)
+    val LightBackground = Color(0xFFF4F5F7)
     val LightCard = Color(0xFFFFFFFF)
-    val LightBorder = Color(0xFFE3E6EB)
-    val LightTextPrimary = Color(0xFF141619)
-    val LightTextSecondary = Color(0xFF5A626E)
+    val LightBorder = Color(0xFFE5E8EE)
+    val LightTextPrimary = Color(0xFF111315)
+    val LightTextSecondary = Color(0xFF5C616B)
+    val LightSegmentedBg = Color(0xFFE5E8EE)
+    val LightAccent = Color(0xFF265D42)
+    val LightPillBg = Color(0xFFEEF3EF)
+    val LightPreviewStage = Color(0xFFDCE5EE)
 
-    val DarkBackground = Color(0xFF111316)
-    val DarkCard = Color(0xFF1A1D22)
-    val DarkBorder = Color(0xFF2B3038)
-    val DarkTextPrimary = Color(0xFFF2F4F8)
-    val DarkTextSecondary = Color(0xFFA2AAB6)
+    val DarkBackground = Color(0xFF111315)
+    val DarkCard = Color(0xFF1C1F24)
+    val DarkBorder = Color(0xFF2A2F37)
+    val DarkTextPrimary = Color(0xFFF8F9FB)
+    val DarkTextSecondary = Color(0xFF9AA1AC)
+    val DarkSegmentedBg = Color(0xFF111315)
+    val DarkSegmentedActive = Color(0xFF2A2F37)
+    val DarkAccent = Color(0xFF7FD3A8)
+    val DarkPillBg = Color(0xFF161E1A)
+    val DarkPreviewStage = Color(0xFF121D1A)
 }
 
 private val VoltLightScheme = lightColorScheme(
     primary = Color(0xFF1A1C1E),
     onPrimary = Color(0xFFFFFFFF),
+    secondary = VoltPalette.LightAccent,
+    onSecondary = Color(0xFFFFFFFF),
     background = VoltPalette.LightBackground,
     onBackground = VoltPalette.LightTextPrimary,
     surface = VoltPalette.LightCard,
     onSurface = VoltPalette.LightTextPrimary,
-    surfaceVariant = Color(0xFFECEFF4),
+    surfaceVariant = VoltPalette.LightSegmentedBg,
     onSurfaceVariant = VoltPalette.LightTextSecondary,
     outline = VoltPalette.LightBorder
 )
 
 private val VoltDarkScheme = darkColorScheme(
     primary = Color(0xFFECEFF4),
-    onPrimary = Color(0xFF141619),
+    onPrimary = Color(0xFF111315),
+    secondary = VoltPalette.DarkAccent,
+    onSecondary = Color(0xFF111315),
     background = VoltPalette.DarkBackground,
     onBackground = VoltPalette.DarkTextPrimary,
     surface = VoltPalette.DarkCard,
     onSurface = VoltPalette.DarkTextPrimary,
-    surfaceVariant = Color(0xFF23272E),
+    surfaceVariant = VoltPalette.DarkSegmentedActive,
     onSurfaceVariant = VoltPalette.DarkTextSecondary,
     outline = VoltPalette.DarkBorder
 )
@@ -62,14 +75,7 @@ fun VoltTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val colorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> VoltDarkScheme
-        else -> VoltLightScheme
-    }
+    val colorScheme = if (darkTheme) VoltDarkScheme else VoltLightScheme
 
     MaterialTheme(
         colorScheme = colorScheme,
@@ -110,31 +116,48 @@ object VoltColorResolver {
                 hex.toInt()
             }
         }
+        return resolveWidgetColorsFromAccent(
+            baseAccentArgb = baseAccentArgb,
+            preferences = preferences,
+            freshness = freshness,
+            isDark = isDark
+        )
+    }
 
+    fun resolveWidgetColorsFromAccent(
+        baseAccentArgb: Int,
+        preferences: VoltUiPreferences,
+        freshness: ReadingFreshness,
+        isDark: Boolean
+    ): ResolvedWidgetColors {
         val isHighContrast = preferences.contrastLevel == ContrastLevel.HIGH
-        val surfaceArgb = when (preferences.surfaceStyle) {
-            SurfaceStyle.ADAPTIVE -> {
-                if (isDark) Color(0xFF1A1D22).toArgb() else Color(0xFFFFFFFF).toArgb()
-            }
-            SurfaceStyle.TRANSPARENT -> Color.Transparent.toArgb()
+        val transparencyPercent = preferences.backgroundTransparencyPercent.coerceIn(0, 100)
+        val surfaceAlpha = (100 - transparencyPercent) / 100f
+        val isVisuallyTransparent = transparencyPercent >= 50 || preferences.surfaceStyle == SurfaceStyle.TRANSPARENT
+
+        val baseSurface = if (isDark) VoltPalette.DarkCard else VoltPalette.LightCard
+        val surfaceArgb = if (transparencyPercent >= 100) {
+            Color.Transparent.toArgb()
+        } else {
+            baseSurface.copy(alpha = surfaceAlpha).toArgb()
         }
 
-        val primaryTextArgb = when {
-            preferences.surfaceStyle == SurfaceStyle.TRANSPARENT && !isDark -> Color(0xFF141619).toArgb()
-            isDark -> Color(0xFFF2F4F8).toArgb()
-            else -> Color(0xFF141619).toArgb()
+        val primaryTextArgb = if (isDark) {
+            VoltPalette.DarkTextPrimary.toArgb()
+        } else {
+            VoltPalette.LightTextPrimary.toArgb()
         }
 
         val secondaryTextArgb = when {
             isHighContrast -> primaryTextArgb
-            isDark -> Color(0xFFA2AAB6).toArgb()
-            else -> Color(0xFF5A626E).toArgb()
+            isDark -> VoltPalette.DarkTextSecondary.toArgb()
+            else -> VoltPalette.LightTextSecondary.toArgb()
         }
 
         val trackAlpha = when {
-            isHighContrast && preferences.surfaceStyle == SurfaceStyle.TRANSPARENT -> 0.42f
+            isHighContrast && isVisuallyTransparent -> 0.42f
             isHighContrast -> 0.28f
-            preferences.surfaceStyle == SurfaceStyle.TRANSPARENT -> 0.24f
+            isVisuallyTransparent -> 0.24f
             else -> 0.16f
         }
 
@@ -145,7 +168,7 @@ object VoltColorResolver {
             baseAccentArgb
         }
 
-        val trackBase = if (isDark) Color(0xFFF2F4F8) else Color(0xFF141619)
+        val trackBase = if (isDark) VoltPalette.DarkTextPrimary else VoltPalette.LightTextPrimary
         val trackArgb = trackBase.copy(alpha = trackAlpha).toArgb()
 
         return ResolvedWidgetColors(
