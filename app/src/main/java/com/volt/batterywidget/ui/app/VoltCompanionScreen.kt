@@ -5,7 +5,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.volt.batterywidget.domain.AccentMode
+import com.volt.batterywidget.domain.AppThemeMode
 import com.volt.batterywidget.domain.BatterySnapshot
 import com.volt.batterywidget.domain.ContrastLevel
 import com.volt.batterywidget.domain.FreshnessEvaluator
@@ -82,8 +82,10 @@ private enum class PreviewSize(val label: String) {
 fun VoltCompanionScreen(
     preferences: VoltUiPreferences,
     snapshot: BatterySnapshot,
+    isDark: Boolean,
     pinStatusMessage: String?,
     onRefreshClick: () -> Unit,
+    onSelectAppThemeMode: (AppThemeMode) -> Unit,
     onSelectAccentMode: (AccentMode) -> Unit,
     onSelectManualColor: (ManualPaletteColor) -> Unit,
     onSelectSurfaceStyle: (SurfaceStyle) -> Unit,
@@ -92,11 +94,9 @@ fun VoltCompanionScreen(
     onAddWidgetClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val isDark = isSystemInDarkTheme()
     val freshness = FreshnessEvaluator.evaluate(snapshot, System.currentTimeMillis())
 
     var previewSize by remember { mutableStateOf(PreviewSize.SIZE_2X2) }
-    var previewDarkStage by remember(isDark) { mutableStateOf(isDark) }
     var sliderTransparency by remember(preferences.backgroundTransparencyPercent) {
         mutableFloatStateOf(preferences.backgroundTransparencyPercent.toFloat())
     }
@@ -111,7 +111,7 @@ fun VoltCompanionScreen(
         context = context,
         preferences = effectivePreferences,
         freshness = freshness,
-        isDark = previewDarkStage
+        isDark = isDark
     )
 
     val appAccentColor = if (isDark) VoltPalette.DarkAccent else VoltPalette.LightAccent
@@ -141,9 +141,8 @@ fun VoltCompanionScreen(
             WidgetPreviewCard(
                 previewSize = previewSize,
                 onPreviewSizeChange = { previewSize = it },
-                previewDarkStage = previewDarkStage,
-                onPreviewStageChange = { previewDarkStage = it },
                 isAppDark = isDark,
+                onSelectAppThemeMode = onSelectAppThemeMode,
                 preferences = effectivePreferences,
                 snapshot = snapshot,
                 freshness = freshness,
@@ -249,9 +248,8 @@ private fun HeaderSection(
 private fun WidgetPreviewCard(
     previewSize: PreviewSize,
     onPreviewSizeChange: (PreviewSize) -> Unit,
-    previewDarkStage: Boolean,
-    onPreviewStageChange: (Boolean) -> Unit,
     isAppDark: Boolean,
+    onSelectAppThemeMode: (AppThemeMode) -> Unit,
     preferences: VoltUiPreferences,
     snapshot: BatterySnapshot,
     freshness: ReadingFreshness,
@@ -279,7 +277,7 @@ private fun WidgetPreviewCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Предпросмотр виджета",
+                    text = "Размер предпросмотра",
                     fontSize = 15.sp,
                     lineHeight = 20.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -306,20 +304,22 @@ private fun WidgetPreviewCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Фон предпросмотра",
+                    text = "Тема оформления",
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 PreviewStageToggle(
-                    isDarkStage = previewDarkStage,
+                    isDarkStage = isAppDark,
                     isAppDark = isAppDark,
-                    onSelectStage = onPreviewStageChange
+                    onSelectStage = { darkSelected ->
+                        onSelectAppThemeMode(if (darkSelected) AppThemeMode.DARK else AppThemeMode.LIGHT)
+                    }
                 )
             }
 
-            val stageBg = if (previewDarkStage) {
+            val stageBg = if (isAppDark) {
                 VoltPalette.DarkPreviewStage
             } else {
                 VoltPalette.LightPreviewStage

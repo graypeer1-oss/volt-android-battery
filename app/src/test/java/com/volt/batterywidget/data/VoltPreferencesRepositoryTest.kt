@@ -2,6 +2,7 @@ package com.volt.batterywidget.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.volt.batterywidget.domain.AccentMode
+import com.volt.batterywidget.domain.AppThemeMode
 import com.volt.batterywidget.domain.BatteryChargeStatus
 import com.volt.batterywidget.domain.BatteryReading
 import com.volt.batterywidget.domain.ContrastLevel
@@ -129,5 +130,18 @@ class VoltPreferencesRepositoryTest {
         assertEquals(100, repo.getPreferences().backgroundTransparencyPercent)
         repo.setBackgroundTransparency(-20)
         assertEquals(0, repo.getPreferences().backgroundTransparencyPercent)
+    }
+
+    @Test
+    fun `app theme mode defaults to system and persists light or dark selection`() = runTest(UnconfinedTestDispatcher()) {
+        val repo = createRepository(backgroundScope, "volt_theme.preferences_pb")
+
+        assertEquals(AppThemeMode.SYSTEM, repo.getPreferences().appThemeMode)
+
+        repo.setAppThemeMode(AppThemeMode.LIGHT)
+        assertEquals(AppThemeMode.LIGHT, repo.getPreferences().appThemeMode)
+
+        repo.setAppThemeMode(AppThemeMode.DARK)
+        assertEquals(AppThemeMode.DARK, repo.getPreferences().appThemeMode)
     }
 }

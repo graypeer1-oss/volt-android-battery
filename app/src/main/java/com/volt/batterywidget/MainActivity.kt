@@ -2,11 +2,13 @@ package com.volt.batterywidget
 
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
-import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -17,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.volt.batterywidget.data.VoltPreferencesRepository
+import com.volt.batterywidget.domain.AppThemeMode
 import com.volt.batterywidget.domain.BatteryChargeStatus
 import com.volt.batterywidget.domain.BatterySnapshot
 import com.volt.batterywidget.domain.VoltUiPreferences
@@ -36,11 +39,33 @@ class MainActivity : ComponentActivity() {
         val repository = VoltPreferencesRepository(applicationContext)
 
         setContent {
-            VoltTheme {
-                val scope = rememberCoroutineScope()
-                val preferences by repository.preferencesFlow.collectAsState(
-                    initial = VoltUiPreferences()
+            val scope = rememberCoroutineScope()
+            val preferences by repository.preferencesFlow.collectAsState(
+                initial = VoltUiPreferences()
+            )
+            val systemDark = isSystemInDarkTheme()
+            val isAppDark = when (preferences.appThemeMode) {
+                AppThemeMode.SYSTEM -> systemDark
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
+
+            LaunchedEffect(isAppDark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isAppDark) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (isAppDark) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
                 )
+            }
+
+            VoltTheme(darkTheme = isAppDark) {
                 val snapshot by repository.snapshotFlow.collectAsState(
                     initial = BatterySnapshot(
                         percent = null,
@@ -66,6 +91,7 @@ class MainActivity : ComponentActivity() {
                 VoltCompanionScreen(
                     preferences = preferences,
                     snapshot = snapshot,
+                    isDark = isAppDark,
                     pinStatusMessage = pinMessage,
                     onRefreshClick = {
                         scope.launch {
@@ -73,6 +99,11 @@ class MainActivity : ComponentActivity() {
                                 applicationContext,
                                 showRefreshingIndicator = true
                             )
+                        }
+                    },
+                    onSelectAppThemeMode = { mode ->
+                        scope.launch {
+                            repository.setAppThemeMode(mode)
                         }
                     },
                     onSelectAccentMode = { mode ->

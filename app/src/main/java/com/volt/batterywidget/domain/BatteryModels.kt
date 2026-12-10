@@ -49,6 +49,12 @@ enum class ContrastLevel(val displayNameRu: String) {
     HIGH("Высокий")
 }
 
+enum class AppThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}
+
 data class BatteryReading(
     val percent: Int?,
     val status: BatteryChargeStatus,
@@ -71,7 +77,8 @@ data class VoltUiPreferences(
     val manualColor: ManualPaletteColor = ManualPaletteColor.GRAPHITE,
     val surfaceStyle: SurfaceStyle = SurfaceStyle.ADAPTIVE,
     val backgroundTransparencyPercent: Int = 0,
-    val contrastLevel: ContrastLevel = ContrastLevel.STANDARD
+    val contrastLevel: ContrastLevel = ContrastLevel.STANDARD,
+    val appThemeMode: AppThemeMode = AppThemeMode.SYSTEM
 )
 
 data class VoltWidgetState(

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.volt.batterywidget.domain.AccentMode
+import com.volt.batterywidget.domain.AppThemeMode
 import com.volt.batterywidget.domain.BatteryChargeStatus
 import com.volt.batterywidget.domain.BatteryReading
 import com.volt.batterywidget.domain.BatterySnapshot
@@ -34,6 +35,7 @@ class VoltPreferencesRepository internal constructor(
         val SURFACE_STYLE = stringPreferencesKey("surface_style")
         val BACKGROUND_TRANSPARENCY = intPreferencesKey("background_transparency")
         val CONTRAST_LEVEL = stringPreferencesKey("contrast_level")
+        val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
 
         val LAST_PERCENT = intPreferencesKey("last_percent")
         val LAST_STATUS = stringPreferencesKey("last_status")
@@ -100,6 +102,12 @@ class VoltPreferencesRepository internal constructor(
         }
     }
 
+    suspend fun setAppThemeMode(mode: AppThemeMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.APP_THEME_MODE] = mode.name
+        }
+    }
+
     suspend fun setRefreshing(refreshing: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.IS_REFRESHING] = refreshing
@@ -143,12 +151,17 @@ class VoltPreferencesRepository internal constructor(
             ContrastLevel.entries.firstOrNull { it.name == name }
         } ?: ContrastLevel.STANDARD
 
+        val appThemeMode = prefs[Keys.APP_THEME_MODE]?.let { name ->
+            AppThemeMode.entries.firstOrNull { it.name == name }
+        } ?: AppThemeMode.SYSTEM
+
         return VoltUiPreferences(
             accentMode = accentMode,
             manualColor = manualColor,
             surfaceStyle = surfaceStyle,
             backgroundTransparencyPercent = backgroundTransparencyPercent,
-            contrastLevel = contrastLevel
+            contrastLevel = contrastLevel,
+            appThemeMode = appThemeMode
         )
     }
 
