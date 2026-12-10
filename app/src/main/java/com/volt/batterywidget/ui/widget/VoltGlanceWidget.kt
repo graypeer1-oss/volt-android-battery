@@ -42,6 +42,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.volt.batterywidget.data.VoltPreferencesRepository
+import com.volt.batterywidget.domain.AppThemeMode
 import com.volt.batterywidget.domain.BatterySnapshot
 import com.volt.batterywidget.domain.FreshnessEvaluator
 import com.volt.batterywidget.domain.ReadingFreshness
@@ -89,8 +90,13 @@ private fun VoltWidgetContent(
     val context = LocalContext.current
     val size = LocalSize.current
     val config = context.resources.configuration
-    val isDark = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+    val systemDark = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
+    val isDark = when (preferences.appThemeMode) {
+        AppThemeMode.SYSTEM -> systemDark
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+    }
 
     val freshness = FreshnessEvaluator.evaluate(snapshot, System.currentTimeMillis())
     val colors = VoltColorResolver.resolveWidgetColors(

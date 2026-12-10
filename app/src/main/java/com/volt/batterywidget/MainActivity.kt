@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
                     onSelectAppThemeMode = { mode ->
                         scope.launch {
                             repository.setAppThemeMode(mode)
+                            BatteryRefreshCoordinator.updateWidgetsOnly(applicationContext)
                         }
                     },
                     onSelectAccentMode = { mode ->

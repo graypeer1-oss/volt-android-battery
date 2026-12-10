@@ -56,4 +56,35 @@ class VoltColorResolverTest {
         assertEquals(255, alphaOf(fullTransparent.primaryTextArgb))
         assertEquals(255, alphaOf(fullTransparent.secondaryTextArgb))
     }
+
+    @Test
+    fun `light and dark widget colors preserve manual accent, transparency, and readable contrast`() {
+        val prefs = VoltUiPreferences(
+            accentMode = AccentMode.MANUAL,
+            manualColor = ManualPaletteColor.SAGE,
+            surfaceStyle = SurfaceStyle.ADAPTIVE,
+            backgroundTransparencyPercent = 25,
+            contrastLevel = ContrastLevel.HIGH
+        )
+
+        val light = VoltColorResolver.resolveWidgetColorsFromAccent(
+            baseAccentArgb = ManualPaletteColor.SAGE.lightHex.toInt(),
+            preferences = prefs,
+            freshness = ReadingFreshness.FRESH,
+            isDark = false
+        )
+        assertEquals(ManualPaletteColor.SAGE.lightHex.toInt(), light.accentArcArgb)
+        assertEquals(191, alphaOf(light.surfaceArgb))
+        assertEquals(light.primaryTextArgb, light.secondaryTextArgb)
+
+        val dark = VoltColorResolver.resolveWidgetColorsFromAccent(
+            baseAccentArgb = ManualPaletteColor.SAGE.darkHex.toInt(),
+            preferences = prefs,
+            freshness = ReadingFreshness.FRESH,
+            isDark = true
+        )
+        assertEquals(ManualPaletteColor.SAGE.darkHex.toInt(), dark.accentArcArgb)
+        assertEquals(191, alphaOf(dark.surfaceArgb))
+        assertEquals(dark.primaryTextArgb, dark.secondaryTextArgb)
+    }
 }
