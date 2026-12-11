@@ -17,16 +17,34 @@ object BatteryRefreshCoordinator {
     private const val TAG = "BatteryRefreshCoord"
     private val refreshMutex = Mutex()
 
-    suspend fun refreshNow(context: Context, showRefreshingIndicator: Boolean = false) {
+    suspend fun refreshNow(context: Context, showRefreshingIndicator: Boolean = false): Boolean {
         val appContext = context.applicationContext
         val repository = VoltPreferencesRepository(appContext)
         val reader = AndroidBatteryReader(appContext)
 
-        refreshMutex.withLock {
+        return refreshNowInternal(
+            showRefreshingIndicator = showRefreshingIndicator,
+            setRefreshing = { refreshing -> repository.setRefreshing(refreshing) },
+            readCurrent = { reader.readCurrent() },
+            recordReading = { reading -> repository.recordReading(reading) },
+            recordRefreshFailure = { repository.recordRefreshFailure() },
+            updateWidgets = { updateAllWidgetInstances(appContext) }
+        )
+    }
+
+    internal suspend fun refreshNowInternal(
+        showRefreshingIndicator: Boolean,
+        setRefreshing: suspend (Boolean) -> Unit,
+        readCurrent: () -> BatteryReading,
+        recordReading: suspend (BatteryReading) -> Unit,
+        recordRefreshFailure: suspend () -> Unit,
+        updateWidgets: suspend () -> Unit
+    ): Boolean {
+        return refreshMutex.withLock {
             if (showRefreshingIndicator) {
                 try {
-                    repository.setRefreshing(true)
-                    updateAllWidgetInstances(appContext)
+                    setRefreshing(true)
+                    updateWidgets()
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (e: Exception) {
@@ -35,27 +53,40 @@ object BatteryRefreshCoordinator {
             }
 
             val reading = try {
-                reader.readCurrent()
+                readCurrent()
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
                 Log.w(TAG, "Battery read failed during refreshNow", e)
                 null
             }
+            val readSucceeded = reading != null && reading.isValid && reading.percent != null
 
-            try {
+            val persistSucceeded = try {
                 if (reading != null) {
-                    repository.recordReading(reading)
+                    recordReading(reading)
                 } else {
-                    repository.recordRefreshFailure()
+                    recordRefreshFailure()
                 }
+                true
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to persist battery reading in DataStore", e)
+                false
             }
 
-            updateAllWidgetInstances(appContext)
+            val widgetUpdateSucceeded = try {
+                updateWidgets()
+                true
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to update widget instances after refresh", e)
+                false
+            }
+
+            readSucceeded && persistSucceeded && widgetUpdateSucceeded
         }
     }
 

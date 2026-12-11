@@ -24,7 +24,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.action.actionSendBroadcast
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -125,10 +125,10 @@ internal suspend fun enqueueManualRefreshSafely(
 }
 
 internal fun manualRefreshAction(context: Context): Action {
-    val intent = Intent(context, ManualRefreshReceiver::class.java).apply {
-        action = ManualRefreshReceiver.ACTION_MANUAL_REFRESH
+    val intent = Intent(context, WidgetRefreshActivity::class.java).apply {
+        action = WidgetRefreshActivity.ACTION_MANUAL_REFRESH
     }
-    return actionSendBroadcast(intent)
+    return actionStartActivity(intent)
 }
 
 @Composable

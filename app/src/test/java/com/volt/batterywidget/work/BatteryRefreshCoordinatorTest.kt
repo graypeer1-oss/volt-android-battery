@@ -472,4 +472,105 @@ class BatteryRefreshCoordinatorTest {
         assertEquals(88, snapshot.percent)
         assertEquals(newerTime, snapshot.timestampMillis)
     }
+
+    @Test
+    fun `refreshNowInternal returns true when read persist and widget update succeed`() = runTest(UnconfinedTestDispatcher()) {
+        val repo = createRepository(backgroundScope)
+        val now = 1_700_000_000_000L
+        var widgetUpdateCount = 0
+
+        val succeeded = BatteryRefreshCoordinator.refreshNowInternal(
+            showRefreshingIndicator = false,
+            setRefreshing = { repo.setRefreshing(it) },
+            readCurrent = {
+                BatteryReading(64, BatteryChargeStatus.CHARGING, now, "ACTION_BATTERY_CHANGED", true)
+            },
+            recordReading = { repo.recordReading(it) },
+            recordRefreshFailure = { repo.recordRefreshFailure() },
+            updateWidgets = { widgetUpdateCount++ }
+        )
+
+        assertTrue(succeeded)
+        assertEquals(1, widgetUpdateCount)
+        val snapshot = repo.getSnapshot()
+        assertEquals(64, snapshot.percent)
+        assertFalse(snapshot.lastRefreshFailed)
+    }
+
+    @Test
+    fun `refreshNowInternal returns false when battery read throws or returns invalid reading`() = runTest(UnconfinedTestDispatcher()) {
+        val repo = createRepository(backgroundScope)
+        var failureRecordedCount = 0
+        var widgetUpdateCount = 0
+
+        val failedException = BatteryRefreshCoordinator.refreshNowInternal(
+            showRefreshingIndicator = false,
+            setRefreshing = { repo.setRefreshing(it) },
+            readCurrent = { throw IllegalStateException("Battery read error") },
+            recordReading = { repo.recordReading(it) },
+            recordRefreshFailure = {
+                failureRecordedCount++
+                repo.recordRefreshFailure()
+            },
+            updateWidgets = { widgetUpdateCount++ }
+        )
+
+        val failedInvalidReading = BatteryRefreshCoordinator.refreshNowInternal(
+            showRefreshingIndicator = false,
+            setRefreshing = { repo.setRefreshing(it) },
+            readCurrent = {
+                BatteryReading(null, BatteryChargeStatus.UNKNOWN, 1_700_000_001_000L, "UNAVAILABLE", false)
+            },
+            recordReading = { repo.recordReading(it) },
+            recordRefreshFailure = {
+                failureRecordedCount++
+                repo.recordRefreshFailure()
+            },
+            updateWidgets = { widgetUpdateCount++ }
+        )
+
+        assertFalse(failedException)
+        assertFalse(failedInvalidReading)
+        assertEquals(1, failureRecordedCount)
+        assertEquals(2, widgetUpdateCount)
+        assertTrue(repo.getSnapshot().lastRefreshFailed)
+    }
+
+    @Test
+    fun `refreshNowInternal returns false when DataStore persist fails`() = runTest(UnconfinedTestDispatcher()) {
+        var widgetUpdateCount = 0
+
+        val succeeded = BatteryRefreshCoordinator.refreshNowInternal(
+            showRefreshingIndicator = false,
+            setRefreshing = {},
+            readCurrent = {
+                BatteryReading(55, BatteryChargeStatus.DISCHARGING, 1_700_000_000_000L, "ACTION_BATTERY_CHANGED", true)
+            },
+            recordReading = { throw IOException("DataStore write failed") },
+            recordRefreshFailure = {},
+            updateWidgets = { widgetUpdateCount++ }
+        )
+
+        assertFalse(succeeded)
+        assertEquals(1, widgetUpdateCount)
+    }
+
+    @Test
+    fun `refreshNowInternal returns false when widget update fails`() = runTest(UnconfinedTestDispatcher()) {
+        val repo = createRepository(backgroundScope)
+
+        val succeeded = BatteryRefreshCoordinator.refreshNowInternal(
+            showRefreshingIndicator = false,
+            setRefreshing = { repo.setRefreshing(it) },
+            readCurrent = {
+                BatteryReading(71, BatteryChargeStatus.CHARGING, 1_700_000_000_000L, "ACTION_BATTERY_CHANGED", true)
+            },
+            recordReading = { repo.recordReading(it) },
+            recordRefreshFailure = { repo.recordRefreshFailure() },
+            updateWidgets = { throw IllegalStateException("Glance update failed") }
+        )
+
+        assertFalse(succeeded)
+        assertEquals(71, repo.getSnapshot().percent)
+    }
 }
